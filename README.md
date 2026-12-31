@@ -85,6 +85,7 @@ opkg install samba smartmontools
 | WSDD, shows the box in Windows Explorer (optional) | `wsdd` | yes |
 | minisatip, SAT>IP server for the tuners (optional) | `minisatip` | **no** |
 
+- **OpenPLi 10 (not tested yet):** `samba` no longer installs Python 3 there, so add the modules ZapNAS needs: `opkg install samba smartmontools python3-netserver python3-json python3-fcntl`. Do not settle for `samba-base` alone: according to the OpenPLi team, the packet signing that current Windows versions expect needs the full `samba` package.
 - **Services page:** it only lists services that have their own script in `/etc/init.d`. OpenPLi starts WSDD together with Samba, so WSDD may not get a row of its own.
 - **Settings:** NFS exports and MiniDLNA folders are not managed by ZapNAS. Edit `/etc/exports` and `/etc/minidlna.conf` by hand.
 - **minisatip:** see [SAT>IP with minisatip](#satip-with-minisatip-optional) before you start it.
