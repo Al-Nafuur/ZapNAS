@@ -5,6 +5,10 @@ sys.path.insert(0, os.path.join(devserver.ROOT, "tools"))
 import build_update
 
 T, app, server = devserver.setup()
+# Names of their own, so that no service of this computer is counted or even stopped
+app.SERVICES = {k: (label, scripts, ["znt_" + k]) for k, (label, scripts, _) in app.SERVICES.items()}
+app.WAIT = {"stop": 0.5, "term": 1, "start": 2, "settle": 0.3}
+devserver.put_service(T, "samba.sh", "znt_samba")
 threading.Thread(target=server.serve_forever, daemon=True).start()
 PORT = server.server_address[1]
 COOKIE = ""
@@ -180,6 +184,45 @@ class Tests(unittest.TestCase):
         self.assertEqual((st, "kaputt" in d["error"]), (500, True))
         self.assertEqual(call("POST", "services", {"id": "samba", "action": "x"})[0], 400)
 
+    def test_service_actions_are_verified(self):
+        def act(action):
+            return call("POST", "services", {"id": "minisatip", "action": action})[:2]
+        def install(cases, trap=""):
+            devserver.put_service(T, "minisatip", "znt_minisatip", cases, trap)
+        def pids():
+            return app.service_pids("minisatip")
+        def cleanup():
+            for name in ("init.d/minisatip", "bin/znt_minisatip"):  # the process ends without its file
+                if os.path.exists(os.path.join(T, name)):
+                    os.unlink(os.path.join(T, name))
+            self.assertTrue(app.wait_for(lambda: not pids(), 5))
+        self.addCleanup(cleanup)
+        good = "start) start ;;\nstop) stop ;;\nrestart) stop; start ;;"
+        # Like MiniDLNA on OpenPLi 8.3: no restart, stop fails, success is reported nevertheless
+        poor = "start) start ;;\nstop) echo not running; exit 1 ;;\n*) echo Usage ;;"
+        for cases in (good, poor):
+            install(cases)
+            self.assertEqual(act("start")[0], 200)
+            before = pids()
+            self.assertEqual(len(before), 1)
+            self.assertEqual(act("restart"), (200, {"message": "minisatip (SAT>IP-Server) wurde neu gestartet."}))
+            self.assertEqual((len(pids()), before & pids()), (1, set()))
+            self.assertEqual(act("stop")[0], 200)
+            self.assertEqual(pids(), set())
+            self.assertEqual(act("restart")[0], 200)  # also starts a stopped service
+            self.assertEqual(len(pids()), 1)
+            self.assertEqual(act("stop")[0], 200)
+        # The process ends right after the start, for example because its port is taken
+        install("start) start; stop ;;")
+        st, d = act("start")
+        self.assertEqual((st, "läuft nach dem Start nicht" in d["error"]), (500, True), d)
+        # The process ignores every request to end
+        install(poor, trap="trap '' TERM")
+        self.assertEqual(act("start")[0], 200)
+        for action in ("restart", "stop"):
+            st, d = act(action)
+            self.assertEqual((st, "lässt sich nicht beenden" in d["error"], len(pids())), (500, True, 1), d)
+
     def test_spindown(self):
         def disk():
             return call("GET", "disks")[1]["disks"][0]
@@ -321,12 +364,11 @@ class Tests(unittest.TestCase):
             for path in added:
                 os.unlink(path)
         self.addCleanup(cleanup)
-        for label, scripts, _ in app.SERVICES.values():
+        for label, scripts, names in app.SERVICES.values():
             path = os.path.join(T, "init.d", scripts[0])
             if not os.path.exists(path):
-                with open(path, "w") as f:
-                    f.write("#!/bin/sh\nexit 0\n")
-                added.append(path)
+                devserver.put_service(T, scripts[0], names[0])
+                added += [path, os.path.join(T, "bin", names[0])]
         for code in app.lang.LANGUAGES:
             app.lang.use(code)
             st, d, _ = call("GET", "services")
@@ -346,7 +388,7 @@ class Tests(unittest.TestCase):
         self.addCleanup(os.unlink, path)
         real = app.running_names
         self.addCleanup(setattr, app, "running_names", real)
-        for names in (set(), {"minisatip"}):
+        for names in (set(), {"znt_minisatip"}):
             app.running_names = lambda: names
             self.assertEqual(found(), {"id": "minisatip", "label": "minisatip (SAT>IP-Server)", "running": bool(names)})
 

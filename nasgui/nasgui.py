@@ -25,7 +25,7 @@ import smbconf  # noqa: E402
 import updater  # noqa: E402
 from lang import tr  # noqa: E402
 
-VERSION = "1.1"
+VERSION = "1.1.1"
 RELEASE = "Buffered Broadcast"
 CONFIG_FILE = os.environ.get("NASGUI_CONFIG", "/etc/nasgui.json")
 DEFAULTS = {
@@ -57,6 +57,7 @@ SERVICES = {
     "avahi": ("Avahi (.local-Namen)", ["avahi-daemon"], ["avahi-daemon"]),
     "minisatip": ("minisatip (SAT>IP-Server)", ["minisatip"], ["minisatip"]),
 }
+WAIT = {"stop": 3, "term": 10, "start": 5, "settle": 1}  # seconds, see api_service_action
 REAL_FS = ("ext2", "ext3", "ext4", "ubifs", "vfat", "exfat", "ntfs", "fuseblk", "xfs", "btrfs", "hfsplus")
 ITERATIONS = 50000
 SESSION_IDLE = 12 * 3600
@@ -625,14 +626,73 @@ def api_services(_):
                          for k, v in SERVICES.items() if init_script(k)]}
 
 
+def service_pids(key):
+    """Running processes of a service, without those that have ended but were not collected yet."""
+    found = set()
+    for pid in os.listdir("/proc"):
+        if pid.isdigit() and read("/proc/%s/comm" % pid) in SERVICES[key][2]:
+            state = read("/proc/%s/stat" % pid).rpartition(")")[2].split()
+            if state and state[0] != "Z":
+                found.add(int(pid))
+    return found
+
+
+def wait_for(check, seconds):
+    end = time.monotonic() + seconds
+    while not check():
+        if time.monotonic() > end:
+            return False
+        time.sleep(0.1)
+    return True
+
+
+def still_running(key):
+    time.sleep(WAIT["settle"])  # some daemons only give up after their start script has finished
+    return bool(service_pids(key))
+
+
+# Do not trust the exit code of the start scripts. The one of MiniDLNA on OpenPLi 8.3 knows no
+# "restart", reports success all the same, and its "stop" does not find the process.
+def end_processes(key, old):
+    def gone():
+        return not old & service_pids(key)
+    if wait_for(gone, WAIT["stop"]):
+        return
+    for pid in old & service_pids(key):
+        if read("/proc/%d/cmdline" % pid):  # empty for the kernel threads of NFS
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except OSError:
+                pass
+    if not wait_for(gone, WAIT["term"]):
+        raise ApiError(tr("%s lässt sich nicht beenden.") % tr(SERVICES[key][0]), 500)
+
+
+def start_service(key):
+    code, out = run(["/bin/sh", init_script(key), "start"], timeout=60)
+    if code:
+        raise ApiError("%s: %s" % (tr(SERVICES[key][0]), last_line(out)), 500)
+    if not wait_for(lambda: service_pids(key), WAIT["start"]) or not still_running(key):
+        raise ApiError(tr("%s läuft nach dem Start nicht. Vielleicht steht der Grund in den Protokollen.")
+                       % tr(SERVICES[key][0]), 500)
+
+
 def api_service_action(data):
     key, action = data.get("id"), data.get("action")
     if key not in SERVICES or action not in ("start", "stop", "restart") or not init_script(key):
         raise ApiError(tr("Unbekannter Dienst oder unbekannte Aktion."))
     with LOCK:
-        code, out = run(["/bin/sh", init_script(key), action], timeout=60)
-    if code:
-        raise ApiError("%s: %s" % (tr(SERVICES[key][0]), last_line(out)), 500)
+        if action == "start":
+            start_service(key)
+        else:
+            old = service_pids(key)
+            code, out = run(["/bin/sh", init_script(key), action], timeout=60)
+            end_processes(key, old)
+            if action == "stop":
+                if code and not old:
+                    raise ApiError("%s: %s" % (tr(SERVICES[key][0]), last_line(out)), 500)
+            elif not wait_for(lambda: service_pids(key), WAIT["settle"]) or not still_running(key):
+                start_service(key)
     done = {"start": tr("gestartet"), "stop": tr("gestoppt"), "restart": tr("neu gestartet")}[action]
     return {"message": tr("%s wurde %s.") % (tr(SERVICES[key][0]), done)}
 

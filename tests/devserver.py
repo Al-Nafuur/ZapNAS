@@ -46,8 +46,32 @@ ID# ATTRIBUTE_NAME          FLAG     VALUE WORST THRESH TYPE      UPDATED  WHEN_
 """
 
 
+DAEMON = """#!/bin/sh
+{trap}
+while [ -e "$0" ]; do sleep 1; done
+"""
+INIT = """#!/bin/sh
+stop() {{ kill $(cat {t}/{name}.pid); }}
+# The daemon keeps stdout open, that must not block the interface
+start() {{ {t}/bin/{name} & echo $! > {t}/{name}.pid; }}
+case "$1" in
+{cases}
+esac
+"""
+
+
+def put_service(t, script, name, cases="start) start ;;\nstop) stop ;;\nrestart) stop; start ;;", trap=""):
+    """A start script and a harmless process with the given name. It ends when the test folder is gone."""
+    for path, text in (("bin/" + name, DAEMON.format(trap=trap)),
+                       ("init.d/" + script, INIT.format(t=t, name=name, cases=cases))):
+        with open(os.path.join(t, path), "w") as f:
+            f.write(text)
+        os.chmod(os.path.join(t, path), 0o755)
+
+
 def setup(port=0):
     t = os.path.realpath(tempfile.mkdtemp(prefix="nasgui-"))
+    atexit.register(shutil.rmtree, t, ignore_errors=True)  # also ends the processes of put_service
     for d in ("bin", "init.d", "media/DISK_1/Musik", "media/DISK_1/Fotos/2024", "backup"):
         os.makedirs(os.path.join(t, d))
     def put(name, text, mode=0o644):
@@ -61,8 +85,7 @@ def setup(port=0):
     put("smbusers", "anna\nbernd\n")
     put("passwd", "root:x:0:0::/:/bin/sh\nanna:x:1000:1000::/:/bin/false\n")
     put("smart.txt", SMART)
-    # A daemon that keeps stdout open must not block the interface
-    put("init.d/samba.sh", '#!/bin/sh\necho "$1" >> %s/samba.log\nsleep 8 &\n' % t)
+    put_service(t, "samba.sh", "smbd")
     put("init.d/minidlna", "#!/bin/sh\necho kaputt\nexit 1\n")
     put("messages", "Dec 31 02:00:00 mybox user.info <b>Testeintrag</b>\n")
     put("nasgui.json", json.dumps({

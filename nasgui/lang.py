@@ -83,6 +83,9 @@ EN = {
     "minisatip (SAT>IP-Server)": "minisatip (SAT>IP server)",
     "Unbekannter Dienst oder unbekannte Aktion.": "Unknown service or action.",
     "%s wurde %s.": "%s has been %s.",
+    "%s lässt sich nicht beenden.": "%s cannot be stopped.",
+    "%s läuft nach dem Start nicht. Vielleicht steht der Grund in den Protokollen.":
+        "%s is not running after the start. The logs may tell why.",
     "gestartet": "started",
     "gestoppt": "stopped",
     "neu gestartet": "restarted",
