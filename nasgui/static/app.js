@@ -321,7 +321,7 @@ async function system() {
     onclick: () => confirmDialog(title, text, label, async () => toast((await api("power", { action })).message)) }, label);
   return [
     head(t("System")),
-    h("div", { className: "card" }, h("dl", { className: "facts" }, fact("Hostname", s.host), fact("Kernel", s.kernel), fact(NAME, "Version " + s.version))),
+    h("div", { className: "card" }, h("dl", { className: "facts" }, fact("Hostname", s.host), fact("Kernel", s.kernel), fact(NAME, `Version ${s.version} (${s.release})`))),
     h("div", { className: "card" },
       h("div", { className: "row" }, h("div", {}, t("Display an der Box"), panelState(panel)),
         panel.device && h("button", { onclick: () => editDisplay(panel.settings) }, t("Einstellen"))),

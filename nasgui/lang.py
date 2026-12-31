@@ -80,6 +80,7 @@ EN = {
     "MiniDLNA (Medienserver)": "MiniDLNA (media server)",
     "Avahi (.local-Namen)": "Avahi (.local names)",
     "WSDD (Windows-Netzwerkumgebung)": "WSDD (Windows network discovery)",
+    "minisatip (SAT>IP-Server)": "minisatip (SAT>IP server)",
     "Unbekannter Dienst oder unbekannte Aktion.": "Unknown service or action.",
     "%s wurde %s.": "%s has been %s.",
     "gestartet": "started",

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """ZapNAS: web interface for Enigma2-based set-top boxes turned into a NAS. Standard library only, Python 3.7 or later."""
+import base64
 import hashlib
 import hmac
 import json
@@ -18,12 +19,14 @@ from urllib.parse import parse_qs, urlsplit
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import display  # noqa: E402
+import icons  # noqa: E402
 import lang  # noqa: E402
 import smbconf  # noqa: E402
 import updater  # noqa: E402
 from lang import tr  # noqa: E402
 
-VERSION = "1.0"
+VERSION = "1.1"
+RELEASE = "Buffered Broadcast"
 CONFIG_FILE = os.environ.get("NASGUI_CONFIG", "/etc/nasgui.json")
 DEFAULTS = {
     "listen": "0.0.0.0",
@@ -52,6 +55,7 @@ SERVICES = {
     "minidlna": ("MiniDLNA (Medienserver)", ["minidlna", "minidlna.sh"], ["minidlnad"]),
     "wsdd": ("WSDD (Windows-Netzwerkumgebung)", ["wsdd", "wsdd.sh"], ["wsdd"]),
     "avahi": ("Avahi (.local-Namen)", ["avahi-daemon"], ["avahi-daemon"]),
+    "minisatip": ("minisatip (SAT>IP-Server)", ["minisatip"], ["minisatip"]),
 }
 REAL_FS = ("ext2", "ext3", "ext4", "ubifs", "vfat", "exfat", "ntfs", "fuseblk", "xfs", "btrfs", "hfsplus")
 ITERATIONS = 50000
@@ -228,7 +232,7 @@ def api_status(_):
         net.append({"name": name, "speed": read(base + "speed"),
                     "rx": int(read(base + "statistics/rx_bytes", "0")),
                     "tx": int(read(base + "statistics/tx_bytes", "0"))})
-    return {"host": os.uname().nodename, "kernel": os.uname().release, "version": VERSION,
+    return {"host": os.uname().nodename, "kernel": os.uname().release, "version": VERSION, "release": RELEASE,
             "uptime": float(read("/proc/uptime", "0").split()[0]), "time": time.time(),
             "cpu": cpu_times(), "cpus": os.cpu_count() or 1,
             "mem_total": mem_total, "mem_used": mem_used,
@@ -777,6 +781,12 @@ POST = {"/api/disks/standby": api_disk_standby, "/api/disks/spindown": api_spind
 STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
           "/i18n.js": ("i18n.js", "text/javascript"),
           "/style.css": ("style.css", "text/css")}
+# For the home screen of phones. "browser": without HTTPS a web app window brings nothing here.
+MANIFEST = {"name": "ZapNAS", "short_name": "ZapNAS", "start_url": "/", "display": "browser",
+            "background_color": "#14161a", "theme_color": "#14161a",
+            "icons": [{"src": "/icon-%d.png" % n, "sizes": "%dx%d" % (n, n), "type": "image/png",
+                       "purpose": purpose} for n in (192, 512) for purpose in ("any", "maskable")]}
+IMAGES = {"/icon-%d.png" % n: base64.b64decode(data) for n, data in icons.PNG.items()}
 
 
 # ---------------------------------------------------------------- HTTP
@@ -795,7 +805,7 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(body, bytes):
             body = json.dumps(body).encode()
         self.send_response(status)
-        self.send_header("Content-Type", ctype + "; charset=utf-8")
+        self.send_header("Content-Type", ctype + ("" if ctype.startswith("image/") else "; charset=utf-8"))
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store" if ctype == "application/json" else "no-cache")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -866,6 +876,10 @@ class Handler(BaseHTTPRequestHandler):
             name, ctype = STATIC[url.path]
             with open(os.path.join(HERE, "static", name), "rb") as f:
                 return self.reply(200, f.read(), ctype)
+        if url.path in IMAGES:
+            return self.reply(200, IMAGES[url.path], "image/png")
+        if url.path == "/manifest.webmanifest":
+            return self.reply(200, MANIFEST, "application/manifest+json")
         if url.path == "/api/session":
             return self.reply(200, {"authed": self.authed(), "language": lang.current})
         if url.path not in GET:

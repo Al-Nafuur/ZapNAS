@@ -19,9 +19,10 @@ ZapNAS is a small web interface for managing shares, users and disks from the br
 - **Shares:** create, edit and remove Samba shares. Your `smb.conf` keeps its comments, order and all other settings. Every change is backed up, checked with `testparm` and rolled back if Samba rejects it.
 - **Users:** Samba users and their passwords
 - **Disks:** SMART data, standby and the spindown time
-- **Services:** start, stop and restart Samba, NFS, MiniDLNA, WSDD and Avahi
+- **Services:** start, stop and restart Samba, NFS, MiniDLNA, WSDD, Avahi and minisatip
 - **Logs:** system, Samba and ZapNAS
 - **Front display:** shows IP address, free space, disk state, processor load and memory in turn
+- **Home screen icon:** add the page to your phone's home screen like any other website
 - **Updates:** upload a file in the browser. If the new version does not start, the previous one comes back by itself.
 
 ## Supported devices
@@ -82,9 +83,13 @@ opkg install samba smartmontools
 | NFS server (optional) | `nfs-utils` | yes |
 | Avahi, `.local` names (optional) | `avahi-daemon` | yes |
 | WSDD, shows the box in Windows Explorer (optional) | `wsdd` | yes |
+| minisatip, SAT>IP server for the tuners (optional, see below) | `minisatip` | **no** |
 
 - **Services page:** it only lists services that have their own script in `/etc/init.d`. OpenPLi starts WSDD together with Samba, so WSDD may not get a row of its own.
 - **Settings:** NFS exports and MiniDLNA folders are not managed by ZapNAS. Edit `/etc/exports` and `/etc/minidlna.conf` by hand.
+- **minisatip:** it makes the tuners available on the network while Enigma2 is off. Not tested with ZapNAS on a real box yet.
+  - Both programs use port 8080. Move minisatip to another port **before you start it or restart the box**, otherwise ZapNAS may not come up: `echo 'MINISATIP_OPTS="-x 8081"' > /etc/default/minisatip`
+  - The packages of OpenPLi 10 and openATV include the start script that the Services page needs. The one of OpenPLi 8.3 does not, so minisatip is not listed there.
 
 ### 3. Turn off Enigma2
 
@@ -179,6 +184,7 @@ The tests need `testparm` (Samba), `busybox`, `curl` and a kernel that allows un
 
 - The code must run on Python 3.7 and use only the standard library.
 - **Texts:** the German text is the key, the English one is in `nasgui/lang.py` (backend) and `nasgui/static/i18n.js` (interface). A test reports missing and unused translations.
+- **Icons:** `tools/build_icons.py` writes `nasgui/icons.py` from `docs/icon.svg`. It needs Pillow and only has to run when the icon changes.
 - Paths and files use the internal name `nasgui`.
 
 ## License

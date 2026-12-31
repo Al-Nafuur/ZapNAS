@@ -336,6 +336,43 @@ class Tests(unittest.TestCase):
                     st, d, _ = call("POST", "services", {"id": key, "action": "start"})
                     self.assertEqual(st, 200, d)
 
+    def test_minisatip_is_only_listed_when_installed(self):
+        path = os.path.join(T, "init.d", "minisatip")
+        found = lambda: {s["id"]: s for s in call("GET", "services")[1]["services"]}.get("minisatip")
+        self.assertIsNone(found())
+        self.assertEqual(call("POST", "services", {"id": "minisatip", "action": "start"})[0], 400)
+        with open(path, "w") as f:
+            f.write("#!/bin/sh\nexit 0\n")
+        self.addCleanup(os.unlink, path)
+        real = app.running_names
+        self.addCleanup(setattr, app, "running_names", real)
+        for names in (set(), {"minisatip"}):
+            app.running_names = lambda: names
+            self.assertEqual(found(), {"id": "minisatip", "label": "minisatip (SAT>IP-Server)", "running": bool(names)})
+
+    def test_status_names_the_release(self):
+        d = call("GET", "status")[1]
+        self.assertEqual((d["version"], d["release"]), (app.VERSION, app.RELEASE))
+
+    def test_home_screen_icons(self):
+        def get(path):
+            c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=15)
+            c.request("GET", path)  # without login: phones fetch these on their own
+            r = c.getresponse()
+            data = r.read()
+            c.close()
+            return r.status, r.getheader("Content-Type"), data
+        page = get("/")[2].decode()
+        links = dict(re.findall(r'<link rel="(apple-touch-icon|manifest)" href="([^"]+)"', page))
+        st, ctype, data = get("/" + links["manifest"])
+        self.assertEqual((st, ctype.split(";")[0]), (200, "application/manifest+json"))
+        found = {(i["src"], i["sizes"]) for i in json.loads(data)["icons"]}
+        self.assertEqual(len(found), 2)
+        for path, sizes in found | {("/" + links["apple-touch-icon"], "180x180")}:
+            st, ctype, data = get(path)
+            self.assertEqual((st, ctype, data[:8]), (200, "image/png", b"\x89PNG\r\n\x1a\n"), path)
+            self.assertEqual("%dx%d" % (int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")), sizes)
+
     def test_language(self):
         self.addCleanup(app.lang.use, "de")
         self.assertEqual(call("GET", "session", cookie="")[1]["language"], "de")
