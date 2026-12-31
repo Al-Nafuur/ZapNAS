@@ -1,0 +1,43 @@
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          nasgui
+# Required-Start:    $local_fs $network
+# Required-Stop:     $local_fs
+# Default-Start:     2 3 4 5
+# Default-Stop:      0 1 6
+# Short-Description: Web interface for managing the NAS
+### END INIT INFO
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+APP=/usr/local/nasgui/nasgui.py
+PIDFILE=/run/nasgui.pid
+
+pid() {
+    p=$(cat "$PIDFILE" 2>/dev/null) && [ -n "$p" ] &&
+        grep -q nasgui.py "/proc/$p/cmdline" 2>/dev/null && echo "$p"
+}
+
+start() {
+    if [ -n "$(pid)" ]; then echo "nasgui is already running"; return 0; fi
+    # /usr may be on a USB stick that shows up a little later during boot
+    n=0
+    while [ ! -f "$APP" ] && [ $n -lt 30 ]; do sleep 1; n=$((n + 1)); done
+    python3 "$APP" --daemon && echo "nasgui started"
+}
+
+stop() {
+    p=$(pid)
+    [ -n "$p" ] && kill "$p"
+    n=0
+    while [ -n "$(pid)" ] && [ $n -lt 10 ]; do sleep 1; n=$((n + 1)); done
+    rm -f "$PIDFILE"
+    echo "nasgui stopped"
+}
+
+case "$1" in
+    start) start ;;
+    stop) stop ;;
+    restart) stop; start ;;
+    status) if [ -n "$(pid)" ]; then echo "running"; else echo "stopped"; exit 3; fi ;;
+    *) echo "Usage: $0 start|stop|restart|status"; exit 1 ;;
+esac
