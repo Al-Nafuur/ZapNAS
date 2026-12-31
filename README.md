@@ -83,13 +83,11 @@ opkg install samba smartmontools
 | NFS server (optional) | `nfs-utils` | yes |
 | Avahi, `.local` names (optional) | `avahi-daemon` | yes |
 | WSDD, shows the box in Windows Explorer (optional) | `wsdd` | yes |
-| minisatip, SAT>IP server for the tuners (optional, see below) | `minisatip` | **no** |
+| minisatip, SAT>IP server for the tuners (optional) | `minisatip` | **no** |
 
 - **Services page:** it only lists services that have their own script in `/etc/init.d`. OpenPLi starts WSDD together with Samba, so WSDD may not get a row of its own.
 - **Settings:** NFS exports and MiniDLNA folders are not managed by ZapNAS. Edit `/etc/exports` and `/etc/minidlna.conf` by hand.
-- **minisatip:** it makes the tuners available on the network while Enigma2 is off. Not tested with ZapNAS on a real box yet.
-  - Both programs use port 8080. Move minisatip to another port **before you start it or restart the box**, otherwise ZapNAS may not come up: `echo 'MINISATIP_OPTS="-x 8081"' > /etc/default/minisatip`
-  - The packages of OpenPLi 10 and openATV include the start script that the Services page needs. The one of OpenPLi 8.3 does not, so minisatip is not listed there.
+- **minisatip:** see [SAT>IP with minisatip](#satip-with-minisatip-optional) before you start it.
 
 ### 3. Turn off Enigma2
 
@@ -165,6 +163,19 @@ ZapNAS does not put disks to sleep itself. It sets the time in a small script th
    ```
 
 The *Disks* page then shows a *Spindown* button.
+
+## SAT>IP with minisatip (optional)
+
+[minisatip](https://github.com/catalinii/minisatip) makes the tuners available on the network while Enigma2 is off. ZapNAS can start and stop it on the *Services* page, everything else is set up in minisatip itself. Starting and stopping was tested on the Vu+ Uno with OpenPLi 8.3, receiving TV was not.
+
+Both programs use port 8080 by default. Move minisatip to another port **before you start it or restart the box**, otherwise ZapNAS may not come up.
+
+- **OpenPLi 8.3:** the package has no start script, so minisatip does not appear on the *Services* page. Copy `contrib/minisatip.init` from this repository to `/etc/init.d/minisatip` on the box and make it executable with `chmod 755 /etc/init.d/minisatip`. It uses port 8081 and does not start minisatip at boot.
+- **OpenPLi 10 and openATV:** the package brings its own start script. Set the port with this command (not tested yet):
+
+  ```sh
+  echo 'MINISATIP_OPTS="-x 8081"' > /etc/default/minisatip
+  ```
 
 ## Development
 
